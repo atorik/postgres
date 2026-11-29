@@ -72,17 +72,10 @@ LogQueryPlan(void)
 	MemoryContext old_cxt;
 	QueryDesc  *queryDesc;
 
-	/*
-	 * Current QueryDesc is valid only during standard_ExecutorRun. However,
-	 * ExecProcNode can be called afterward (i.e., ExecPostprocessPlan). To
-	 * handle the case, check whether we have QueryDesc now.
-	 */
 	queryDesc = GetCurrentQueryDesc();
 
 	if (queryDesc == NULL)
 	{
-		ereport(LOG_SERVER_ONLY,
-				errmsg("query plan logging was requested but there was no opportunity to do it"));
 		LogQueryPlanPending = false;
 		return;
 	}
@@ -127,11 +120,9 @@ ProcessLogQueryPlanInterrupt(void)
 {
 	QueryDesc  *querydesc = GetCurrentQueryDesc();
 
-	/* If current query has already finished, we can do nothing but exit */
+	/* Ignore requests when no query is executing. */
 	if (querydesc == NULL)
 	{
-		ereport(LOG_SERVER_ONLY,
-				errmsg("query plan logging was requested but there was no opportunity to do it"));
 		LogQueryPlanPending = false;
 		return;
 	}
