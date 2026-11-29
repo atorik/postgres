@@ -16,6 +16,8 @@
 #include "executor/executor.h"
 #include "commands/explain_state.h"
 
+extern PGDLLIMPORT bool LogQueryPlanAtNodeEntry;
+
 extern void HandleLogQueryPlanInterrupt(void);
 extern void ProcessLogQueryPlanInterrupt(void);
 extern void LogQueryPlan(void);

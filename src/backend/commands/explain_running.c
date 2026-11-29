@@ -27,6 +27,31 @@
 #include "utils/backend_status.h"
 #include "utils/injection_point.h"
 
+/*
+ * Unlike other interrupts, a plan logging request is not fulfilled in
+ * ProcessInterrupts() itself, because running EXPLAIN code at an arbitrary
+ * CHECK_FOR_INTERRUPTS() is unsafe.  Instead, it is handled in two steps:
+ * the plan nodes are first wrapped with ExecProcNodeFirst, and the plan is
+ * logged later when a wrapped node is entered.  Each step is driven by its
+ * own flag:
+ *
+ * LogQueryPlanPending (declared in miscadmin.h) is set by the signal handler
+ * and makes ProcessInterrupts() call ProcessLogQueryPlanInterrupt(), which
+ * wraps the plan nodes of the running query with ExecProcNodeFirst.  It is
+ * cleared as soon as the wrapping starts, so that reentering
+ * ProcessInterrupts() before the plan is actually logged does not wrap the
+ * whole plan tree again for nothing.  Note that, despite its name, it does
+ * not stay set until the plan is logged: like other XxxPending flags, it only
+ * means that the interrupt is waiting to be processed by ProcessInterrupts().
+ *
+ * LogQueryPlanAtNodeEntry is set once the plan nodes have been wrapped, and
+ * makes ExecProcNodeFirst call LogQueryPlan() on the next entry into a plan
+ * node, where the executor state is consistent enough to run EXPLAIN code.
+ * It is cleared at the beginning of LogQueryPlan(), since the request is
+ * being fulfilled from that point on.
+ */
+bool		LogQueryPlanAtNodeEntry = false;
+
 /* Is plan node wrapping for query plan logging currently in progress? */
 static bool WrapNodesInProgress = false;
 
@@ -72,13 +97,12 @@ LogQueryPlan(void)
 	MemoryContext old_cxt;
 	QueryDesc  *queryDesc;
 
+	LogQueryPlanAtNodeEntry = false;
+
 	queryDesc = GetCurrentQueryDesc();
 
 	if (queryDesc == NULL)
-	{
-		LogQueryPlanPending = false;
 		return;
-	}
 
 	cxt = AllocSetContextCreate(CurrentMemoryContext,
 								"log_query_plan temporary context",
@@ -101,7 +125,6 @@ LogQueryPlan(void)
 	{
 		MemoryContextSwitchTo(old_cxt);
 		MemoryContextDelete(cxt);
-		LogQueryPlanPending = false;
 	}
 	PG_END_TRY();
 }
@@ -118,14 +141,14 @@ LogQueryPlan(void)
 void
 ProcessLogQueryPlanInterrupt(void)
 {
-	QueryDesc  *querydesc = GetCurrentQueryDesc();
+	QueryDesc  *querydesc;
+
+	LogQueryPlanPending = false;
 
 	/* Ignore requests when no query is executing. */
+	querydesc = GetCurrentQueryDesc();
 	if (querydesc == NULL)
-	{
-		LogQueryPlanPending = false;
 		return;
-	}
 
 	/*
 	 * Exit immediately if wrapping plan is already in progress. This prevents
@@ -143,9 +166,11 @@ ProcessLogQueryPlanInterrupt(void)
 
 		/*
 		 * Wrap ExecProcNodes with ExecProcNodeFirst, which logs query plan
-		 * when LogQueryPlanPending is true.
+		 * when LogQueryPlanAtNodeEntry is true.
 		 */
 		(void) wrapExecProcNode(querydesc->planstate, NULL);
+
+		LogQueryPlanAtNodeEntry = true;
 	}
 	PG_FINALLY();
 	{
@@ -164,7 +189,7 @@ ProcessLogQueryPlanInterrupt(void)
 void
 LogQueryPlanAtExecutorExit(QueryDesc *outerQueryDesc)
 {
-	if (!LogQueryPlanPending)
+	if (!LogQueryPlanPending && !LogQueryPlanAtNodeEntry)
 		return;
 
 	if (outerQueryDesc == NULL)
@@ -173,17 +198,21 @@ LogQueryPlanAtExecutorExit(QueryDesc *outerQueryDesc)
 		 * No query remains whose plan could be logged.  Discard the request
 		 * so that it does not carry over to the next query.
 		 */
+		LogQueryPlanAtNodeEntry = false;
 		LogQueryPlanPending = false;
 	}
 	else
 	{
 		/*
 		 * An outer query level is still executing, so let it fulfill the
-		 * request instead.  Its plan nodes may not have been wrapped by
-		 * ProcessLogQueryPlanInterrupt(), so re-arm InterruptPending so that
-		 * the next CHECK_FOR_INTERRUPTS() wraps the nodes of the now-current
-		 * query.
+		 * request instead.  Only the nodes of the query level we are leaving
+		 * may have been wrapped by ProcessLogQueryPlanInterrupt(), so turn
+		 * the request back into a pending one and re-arm InterruptPending, so
+		 * that the next CHECK_FOR_INTERRUPTS() wraps the nodes of the
+		 * now-current query.
 		 */
+		LogQueryPlanAtNodeEntry = false;
+		LogQueryPlanPending = true;
 		InterruptPending = true;
 	}
 }
