@@ -155,6 +155,40 @@ ProcessLogQueryPlanInterrupt(void)
 }
 
 /*
+ * Clean up any unfulfilled plan logging request when leaving an executor
+ * level (ExecutorRun or ExecutorFinish).
+ *
+ * outerQueryDesc is the QueryDesc of the enclosing query level that becomes
+ * current again, or NULL if no query is executing any longer.
+ */
+void
+LogQueryPlanAtExecutorExit(QueryDesc *outerQueryDesc)
+{
+	if (!LogQueryPlanPending)
+		return;
+
+	if (outerQueryDesc == NULL)
+	{
+		/*
+		 * No query remains whose plan could be logged.  Discard the request
+		 * so that it does not carry over to the next query.
+		 */
+		LogQueryPlanPending = false;
+	}
+	else
+	{
+		/*
+		 * An outer query level is still executing, so let it fulfill the
+		 * request instead.  Its plan nodes may not have been wrapped by
+		 * ProcessLogQueryPlanInterrupt(), so re-arm InterruptPending so that
+		 * the next CHECK_FOR_INTERRUPTS() wraps the nodes of the now-current
+		 * query.
+		 */
+		InterruptPending = true;
+	}
+}
+
+/*
  * Signal a backend process to log the query plan of the running query.
  *
  * By default, only superusers are allowed to signal a backend to log its

@@ -413,9 +413,13 @@ standard_ExecutorRun(QueryDesc *queryDesc,
 	}
 	PG_FINALLY();
 	{
-		/* Discard any unfulfilled request, even on error. */
-		LogQueryPlanPending = false;
 		SetCurrentQueryDesc(oldQueryDesc);
+
+		/*
+		 * Hand any unfulfilled plan logging request over to the outer query
+		 * level, if any; otherwise discard it.  Do this even on error.
+		 */
+		LogQueryPlanAtExecutorExit(oldQueryDesc);
 	}
 	PG_END_TRY();
 }
@@ -493,9 +497,13 @@ standard_ExecutorFinish(QueryDesc *queryDesc)
 	}
 	PG_FINALLY();
 	{
-		/* Discard any unfulfilled request, even on error. */
-		LogQueryPlanPending = false;
 		SetCurrentQueryDesc(oldQueryDesc);
+
+		/*
+		 * Hand any unfulfilled plan logging request over to the outer query
+		 * level, if any; otherwise discard it.  Do this even on error.
+		 */
+		LogQueryPlanAtExecutorExit(oldQueryDesc);
 	}
 	PG_END_TRY();
 }

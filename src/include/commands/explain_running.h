@@ -19,6 +19,7 @@
 extern void HandleLogQueryPlanInterrupt(void);
 extern void ProcessLogQueryPlanInterrupt(void);
 extern void LogQueryPlan(void);
+extern void LogQueryPlanAtExecutorExit(QueryDesc *outerQueryDesc);
 extern Datum pg_log_query_plan(PG_FUNCTION_ARGS);
 
 #endif							/* EXPLAIN_RUNNING_H */
