@@ -5454,13 +5454,6 @@ AbortSubTransaction(void)
 	ResetLogicalStreamingState();
 
 	/*
-	 * Reset current QueryDesc. Note that even after this reset, it's still
-	 * possible to obtain the parent transaction's query plans, since they are
-	 * preserved in standard_ExecutorRun().
-	 */
-	SetCurrentQueryDesc(NULL);
-
-	/*
 	 * No need for SnapBuildResetExportedSnapshotState() here, snapshot
 	 * exports are not supported in subtransactions.
 	 */
