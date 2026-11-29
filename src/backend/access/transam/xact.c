@@ -5621,6 +5621,12 @@ PushTransaction(void)
 	s->parallelChildXact = (p->parallelModeLevel != 0 || p->parallelChildXact);
 	s->topXidLogged = false;
 
+	/*
+	 * Inherit the outer query's descriptor so plan logging can still see it
+	 * after entering the subtransaction, before any inner query starts.
+	 */
+	s->queryDesc = p->queryDesc;
+
 	CurrentTransactionState = s;
 
 	/*
