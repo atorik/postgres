@@ -52,9 +52,6 @@
  */
 bool		LogQueryPlanAtNodeEntry = false;
 
-/* Is plan node wrapping for query plan logging currently in progress? */
-static bool WrapNodesInProgress = false;
-
 static bool wrapExecProcNode(PlanState *ps, void *context);
 
 /*
@@ -150,33 +147,15 @@ ProcessLogQueryPlanInterrupt(void)
 	if (querydesc == NULL)
 		return;
 
+	INJECTION_POINT("log-query-interrupt", NULL);
+
 	/*
-	 * Exit immediately if wrapping plan is already in progress. This prevents
-	 * recursive calls, which could occur if logging is requested repeatedly
-	 * and rapidly, potentially leading to infinite recursion and crash.
+	 * Wrap ExecProcNodes with ExecProcNodeFirst, which logs query plan when
+	 * LogQueryPlanAtNodeEntry is true.
 	 */
-	if (WrapNodesInProgress)
-		return;
+	(void) wrapExecProcNode(querydesc->planstate, NULL);
 
-	WrapNodesInProgress = true;
-
-	PG_TRY();
-	{
-		INJECTION_POINT("log-query-interrupt", NULL);
-
-		/*
-		 * Wrap ExecProcNodes with ExecProcNodeFirst, which logs query plan
-		 * when LogQueryPlanAtNodeEntry is true.
-		 */
-		(void) wrapExecProcNode(querydesc->planstate, NULL);
-
-		LogQueryPlanAtNodeEntry = true;
-	}
-	PG_FINALLY();
-	{
-		WrapNodesInProgress = false;
-	}
-	PG_END_TRY();
+	LogQueryPlanAtNodeEntry = true;
 }
 
 /*
