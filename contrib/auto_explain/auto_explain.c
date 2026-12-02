@@ -451,8 +451,7 @@ explain_ExecutorEnd(QueryDesc *queryDesc)
 
 			apply_extension_options(es, extension_options);
 
-			ExplainStringAssemble(es, queryDesc, auto_explain_log_format,
-								  auto_explain_log_triggers,
+			ExplainStringAssemble(es, queryDesc, auto_explain_log_triggers,
 								  auto_explain_log_parameter_max_length);
 
 			/*

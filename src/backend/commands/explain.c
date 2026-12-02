@@ -1098,9 +1098,8 @@ ExplainQueryParameters(ExplainState *es, ParamListInfo params, int maxlen)
  * ExplainStringAssemble -
  *    Assemble es->str for logging according to specified options and format
  */
-
 void
-ExplainStringAssemble(ExplainState *es, QueryDesc *queryDesc, int logFormat,
+ExplainStringAssemble(ExplainState *es, QueryDesc *queryDesc,
 					  bool logTriggers, int logParameterMaxLength)
 {
 	ExplainBeginOutput(es);
@@ -1124,7 +1123,7 @@ ExplainStringAssemble(ExplainState *es, QueryDesc *queryDesc, int logFormat,
 		es->str->data[--es->str->len] = '\0';
 
 	/* Fix JSON to output an object */
-	if (logFormat == EXPLAIN_FORMAT_JSON)
+	if (es->format == EXPLAIN_FORMAT_JSON)
 	{
 		es->str->data[0] = '{';
 		es->str->data[es->str->len - 1] = '}';

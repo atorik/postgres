@@ -13,8 +13,9 @@
 #ifndef EXPLAIN_RUNNING_H
 #define EXPLAIN_RUNNING_H
 
-#include "executor/executor.h"
-#include "commands/explain_state.h"
+#include "fmgr.h"
+
+typedef struct QueryDesc QueryDesc;
 
 extern PGDLLIMPORT bool LogQueryPlanAtNodeEntry;
 
