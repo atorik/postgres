@@ -545,6 +545,7 @@ MultiExecProcNode(PlanState *node)
 	return result;
 }
 
+
 /* ----------------------------------------------------------------
  *		ExecEndNode
  *

@@ -195,6 +195,7 @@
        <para>
         Requests to log the plan of the query currently running on the
         backend with specified process ID.
+        This function can send the request only to client backends.
         It will be logged at <literal>LOG</literal> message level and
         will appear in the server log based on the log
         configuration set (See <xref linkend="runtime-config-logging"/>
