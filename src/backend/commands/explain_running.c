@@ -24,7 +24,6 @@
 #include "storage/proc.h"
 #include "storage/procarray.h"
 #include "storage/procsignal.h"
-#include "utils/backend_status.h"
 #include "utils/injection_point.h"
 
 /*
@@ -209,14 +208,18 @@ pg_log_query_plan(PG_FUNCTION_ARGS)
 {
 	int			pid = PG_GETARG_INT32(0);
 	PGPROC	   *proc;
-	PgBackendStatus *be_status = NULL;
 
+	/*
+	 * BackendPidGetProc() returns NULL if the pid isn't valid; but by the
+	 * time we reach kill(), a process for which we get a valid proc here
+	 * might have terminated on its own.  There's no way to acquire a lock on
+	 * an arbitrary process to prevent that.  But since this mechanism is
+	 * usually used to investigate a long-running query, that it might end on
+	 * its own first and its plan is not logged is not a problem.
+	 */
 	proc = BackendPidGetProc(pid);
 
-	if (proc != NULL)
-		be_status = pgstat_get_beentry_by_proc_number(proc->vxid.procNumber);
-
-	if (proc == NULL || be_status == NULL || be_status->st_procpid != pid)
+	if (proc == NULL)
 	{
 		/*
 		 * This is just a warning so a loop-through-resultset will not abort
@@ -227,14 +230,14 @@ pg_log_query_plan(PG_FUNCTION_ARGS)
 		PG_RETURN_BOOL(false);
 	}
 
-	if (be_status->st_backendType != B_BACKEND)
+	if (proc->backendType != B_BACKEND)
 	{
 		ereport(WARNING,
 				(errmsg("PID %d is not a PostgreSQL client backend process", pid)));
 		PG_RETURN_BOOL(false);
 	}
 
-	if (SendProcSignal(pid, PROCSIG_LOG_QUERY_PLAN, proc->vxid.procNumber) < 0)
+	if (SendProcSignal(pid, PROCSIG_LOG_QUERY_PLAN, GetNumberFromPGProc(proc)) < 0)
 	{
 		ereport(WARNING,
 				(errmsg("could not send signal to process %d: %m", pid)));
