@@ -339,89 +339,83 @@ standard_ExecutorRun(QueryDesc *queryDesc,
 
 	/*
 	 * Save current QueryDesc here to enable retrieval of the currently
-	 * running queryDesc for nested queries.
+	 * running queryDesc for nested queries.  If an error is thrown, the
+	 * QueryDesc and any unfulfilled plan logging request are cleaned up by
+	 * (sub)transaction abort.
 	 */
 	oldQueryDesc = GetCurrentQueryDesc();
 	SetCurrentQueryDesc(queryDesc);
 
-	PG_TRY();
-	{
-		/*
-		 * Switch into per-query memory context
-		 */
-		oldcontext = MemoryContextSwitchTo(estate->es_query_cxt);
+	/*
+	 * Switch into per-query memory context
+	 */
+	oldcontext = MemoryContextSwitchTo(estate->es_query_cxt);
 
-		/* Allow instrumentation of Executor overall runtime */
-		if (queryDesc->query_instr)
-			InstrStart(queryDesc->query_instr);
+	/* Allow instrumentation of Executor overall runtime */
+	if (queryDesc->query_instr)
+		InstrStart(queryDesc->query_instr);
 
-		/*
-		 * extract information from the query descriptor and the query
-		 * feature.
-		 */
-		operation = queryDesc->operation;
-		dest = queryDesc->dest;
+	/*
+	 * extract information from the query descriptor and the query feature.
+	 */
+	operation = queryDesc->operation;
+	dest = queryDesc->dest;
 
-		/*
-		 * startup tuple receiver, if we will be emitting tuples
-		 */
-		estate->es_processed = 0;
+	/*
+	 * startup tuple receiver, if we will be emitting tuples
+	 */
+	estate->es_processed = 0;
 
-		sendTuples = (operation == CMD_SELECT ||
-					  queryDesc->plannedstmt->hasReturning);
+	sendTuples = (operation == CMD_SELECT ||
+				  queryDesc->plannedstmt->hasReturning);
 
-		if (sendTuples)
-			dest->rStartup(dest, operation, queryDesc->tupDesc);
+	if (sendTuples)
+		dest->rStartup(dest, operation, queryDesc->tupDesc);
 
-		/*
-		 * Run plan, unless direction is NoMovement.
-		 *
-		 * Note: pquery.c selects NoMovement if a prior call already reached
-		 * end-of-data in the user-specified fetch direction.  This is
-		 * important because various parts of the executor can misbehave if
-		 * called again after reporting EOF.  For example, heapam.c would
-		 * actually restart a heapscan and return all its data afresh.  There
-		 * is also some doubt about whether a parallel plan would operate
-		 * properly if an additional, necessarily non-parallel execution
-		 * request occurs after completing a parallel execution.  (That case
-		 * should work, but it's untested.)
-		 */
-		if (!ScanDirectionIsNoMovement(direction))
-			ExecutePlan(queryDesc,
-						operation,
-						sendTuples,
-						count,
-						direction,
-						dest);
+	/*
+	 * Run plan, unless direction is NoMovement.
+	 *
+	 * Note: pquery.c selects NoMovement if a prior call already reached
+	 * end-of-data in the user-specified fetch direction.  This is important
+	 * because various parts of the executor can misbehave if called again
+	 * after reporting EOF.  For example, heapam.c would actually restart a
+	 * heapscan and return all its data afresh.  There is also some doubt
+	 * about whether a parallel plan would operate properly if an additional,
+	 * necessarily non-parallel execution request occurs after completing a
+	 * parallel execution.  (That case should work, but it's untested.)
+	 */
+	if (!ScanDirectionIsNoMovement(direction))
+		ExecutePlan(queryDesc,
+					operation,
+					sendTuples,
+					count,
+					direction,
+					dest);
 
-		/*
-		 * Update es_total_processed to keep track of the number of tuples
-		 * processed across multiple ExecutorRun() calls.
-		 */
-		estate->es_total_processed += estate->es_processed;
+	/*
+	 * Update es_total_processed to keep track of the number of tuples
+	 * processed across multiple ExecutorRun() calls.
+	 */
+	estate->es_total_processed += estate->es_processed;
 
-		/*
-		 * shutdown tuple receiver, if we started it
-		 */
-		if (sendTuples)
-			dest->rShutdown(dest);
+	/*
+	 * shutdown tuple receiver, if we started it
+	 */
+	if (sendTuples)
+		dest->rShutdown(dest);
 
-		if (queryDesc->query_instr)
-			InstrStop(queryDesc->query_instr);
+	if (queryDesc->query_instr)
+		InstrStop(queryDesc->query_instr);
 
-		MemoryContextSwitchTo(oldcontext);
-	}
-	PG_FINALLY();
-	{
-		SetCurrentQueryDesc(oldQueryDesc);
+	MemoryContextSwitchTo(oldcontext);
 
-		/*
-		 * Hand any unfulfilled plan logging request over to the outer query
-		 * level, if any; otherwise discard it.  Do this even on error.
-		 */
-		LogQueryPlanAtExecutorExit(oldQueryDesc);
-	}
-	PG_END_TRY();
+	SetCurrentQueryDesc(oldQueryDesc);
+
+	/*
+	 * Hand any unfulfilled plan logging request over to the outer query
+	 * level, if any; otherwise discard it.
+	 */
+	LogQueryPlanAtExecutorExit(oldQueryDesc);
 }
 
 /* ----------------------------------------------------------------
@@ -467,45 +461,41 @@ standard_ExecutorFinish(QueryDesc *queryDesc)
 
 	/*
 	 * Save current QueryDesc here to enable retrieval of the currently
-	 * running queryDesc for nested queries.
+	 * running queryDesc for nested queries.  If an error is thrown, the
+	 * QueryDesc and any unfulfilled plan logging request are cleaned up by
+	 * (sub)transaction abort.
 	 */
 	oldQueryDesc = GetCurrentQueryDesc();
 	SetCurrentQueryDesc(queryDesc);
 
-	PG_TRY();
-	{
-		/* Switch into per-query memory context */
-		oldcontext = MemoryContextSwitchTo(estate->es_query_cxt);
+	/* Switch into per-query memory context */
+	oldcontext = MemoryContextSwitchTo(estate->es_query_cxt);
 
-		/* Allow instrumentation of Executor overall runtime */
-		if (queryDesc->query_instr)
-			InstrStart(queryDesc->query_instr);
+	/* Allow instrumentation of Executor overall runtime */
+	if (queryDesc->query_instr)
+		InstrStart(queryDesc->query_instr);
 
-		/* Run ModifyTable nodes to completion */
-		ExecPostprocessPlan(estate);
+	/* Run ModifyTable nodes to completion */
+	ExecPostprocessPlan(estate);
 
-		/* Execute queued AFTER triggers, unless told not to */
-		if (!(estate->es_top_eflags & EXEC_FLAG_SKIP_TRIGGERS))
-			AfterTriggerEndQuery(estate);
+	/* Execute queued AFTER triggers, unless told not to */
+	if (!(estate->es_top_eflags & EXEC_FLAG_SKIP_TRIGGERS))
+		AfterTriggerEndQuery(estate);
 
-		if (queryDesc->query_instr)
-			InstrStop(queryDesc->query_instr);
+	if (queryDesc->query_instr)
+		InstrStop(queryDesc->query_instr);
 
-		MemoryContextSwitchTo(oldcontext);
+	MemoryContextSwitchTo(oldcontext);
 
-		estate->es_finished = true;
-	}
-	PG_FINALLY();
-	{
-		SetCurrentQueryDesc(oldQueryDesc);
+	estate->es_finished = true;
 
-		/*
-		 * Hand any unfulfilled plan logging request over to the outer query
-		 * level, if any; otherwise discard it.  Do this even on error.
-		 */
-		LogQueryPlanAtExecutorExit(oldQueryDesc);
-	}
-	PG_END_TRY();
+	SetCurrentQueryDesc(oldQueryDesc);
+
+	/*
+	 * Hand any unfulfilled plan logging request over to the outer query
+	 * level, if any; otherwise discard it.
+	 */
+	LogQueryPlanAtExecutorExit(oldQueryDesc);
 }
 
 /* ----------------------------------------------------------------

@@ -37,6 +37,7 @@
 #include "catalog/pg_enum.h"
 #include "catalog/storage.h"
 #include "commands/async.h"
+#include "commands/explain_running.h"
 #include "commands/tablecmds.h"
 #include "commands/trigger.h"
 #include "common/pg_prng.h"
@@ -2993,8 +2994,12 @@ AbortTransaction(void)
 	/* Reset snapshot export state. */
 	SnapBuildResetExportedSnapshotState();
 
-	/* Reset current QueryDesc. */
+	/*
+	 * Reset current QueryDesc, and discard any unfulfilled plan logging
+	 * request since no query is executing any longer.
+	 */
 	SetCurrentQueryDesc(NULL);
+	LogQueryPlanAtExecutorExit(NULL);
 
 	/*
 	 * If this xact has started any unfinished parallel operation, clean up
@@ -5457,6 +5462,13 @@ AbortSubTransaction(void)
 	 * No need for SnapBuildResetExportedSnapshotState() here, snapshot
 	 * exports are not supported in subtransactions.
 	 */
+
+	/*
+	 * Hand any unfulfilled plan logging request over to the query running in
+	 * the parent transaction level, if any; otherwise discard it.  This
+	 * subxact's QueryDesc goes away with the subxact itself.
+	 */
+	LogQueryPlanAtExecutorExit(s->parent->queryDesc);
 
 	/*
 	 * If this subxact has started any unfinished parallel operation, clean up

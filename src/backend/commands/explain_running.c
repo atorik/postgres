@@ -153,7 +153,8 @@ ProcessLogQueryPlanInterrupt(void)
 
 /*
  * Clean up any unfulfilled plan logging request when leaving an executor
- * level (ExecutorRun or ExecutorFinish).
+ * level (ExecutorRun or ExecutorFinish).  On error, this is called from
+ * (sub)transaction abort instead.
  *
  * outerQueryDesc is the QueryDesc of the enclosing query level that becomes
  * current again, or NULL if no query is executing any longer.
