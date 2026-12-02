@@ -108,21 +108,15 @@ LogQueryPlan(void)
 	es = NewExplainState();
 	es->running = true;
 
-	PG_TRY();
-	{
-		ExplainStringAssemble(es, queryDesc, es->format, false, -1);
+	ExplainStringAssemble(es, queryDesc, es->format, false, -1);
 
-		ereport(LOG_SERVER_ONLY,
-				errmsg("query and its plan for queryid " INT64_FORMAT " running on backend with PID %d are:\n%s",
-					   queryDesc->plannedstmt->queryId, MyProcPid,
-					   es->str->data));
-	}
-	PG_FINALLY();
-	{
-		MemoryContextSwitchTo(old_cxt);
-		MemoryContextDelete(cxt);
-	}
-	PG_END_TRY();
+	ereport(LOG_SERVER_ONLY,
+			errmsg("query and its plan for queryid " INT64_FORMAT " running on backend with PID %d are:\n%s",
+				   queryDesc->plannedstmt->queryId, MyProcPid,
+				   es->str->data));
+
+	MemoryContextSwitchTo(old_cxt);
+	MemoryContextDelete(cxt);
 }
 
 /*
