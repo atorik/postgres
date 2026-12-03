@@ -5464,10 +5464,12 @@ AbortSubTransaction(void)
 	 */
 
 	/*
-	 * Hand any unfulfilled plan logging request over to the query running in
-	 * the parent transaction level, if any; otherwise discard it.  This
-	 * subxact's QueryDesc goes away with the subxact itself.
+	 * Revert to the parent's QueryDesc, since this subxact's QueryDesc may
+	 * point to executor state already freed by AtSubAbort_Portals().
+	 * Then hand any unfulfilled plan logging request over to the query
+	 * running in the parent transaction level, if any; otherwise discard it.
 	 */
+	SetCurrentQueryDesc(s->parent->queryDesc);
 	LogQueryPlanAtExecutorExit(s->parent->queryDesc);
 
 	/*

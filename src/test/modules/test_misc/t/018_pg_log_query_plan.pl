@@ -94,7 +94,43 @@ $node->wait_for_log(
 
 $psql_session1->query_safe("COMMIT;");
 
+# Test that a plan logging request is safely ignored while idle in a
+# subtransaction aborted by an error.  For a SQL-level savepoint, the
+# subtransaction is not cleaned up until ROLLBACK TO, while the executor
+# state of the failed query has already been freed.
+my $psql_session3 = $node->background_psql('postgres', on_error_stop => 0);
+my $session3_pid = $psql_session3->query_safe("SELECT pg_backend_pid()");
+
+$psql_session3->query_safe("BEGIN; SAVEPOINT s;");
+$psql_session3->query(
+	"SELECT count(*) FROM generate_series(1, 10) g WHERE 1 / (g - 5) > 0;");
+like(
+	$psql_session3->{stderr},
+	qr/division by zero/,
+	'query in savepoint failed');
+$psql_session3->{stderr} = '';
+
+$log_offset = -s $node->logfile;
+
+# Request memory context logging right after the plan logging request.
+# Both requests are processed in the same ProcessInterrupts() call, the
+# plan one right after the memory one, so once the memory contexts have
+# been logged the plan logging request is processed before the next
+# command.
+$psql_session2->query_safe(
+	qq[
+	SELECT pg_log_query_plan($session3_pid);
+	SELECT pg_log_backend_memory_contexts($session3_pid);
+]);
+$node->wait_for_log("logging memory contexts of PID $session3_pid",
+	$log_offset);
+
+is( $psql_session3->query_safe("ROLLBACK TO s; SELECT 'alive'; COMMIT;"),
+	'alive',
+	'backend survives plan logging request in aborted subtransaction');
+
 ok($psql_session1->quit);
 ok($psql_session2->quit);
+ok($psql_session3->quit);
 
 done_testing();
