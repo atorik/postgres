@@ -531,6 +531,7 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 	StorageIOUsage storageio = {0};
 	StorageIOUsage storageio_start;
 	StorageIOUsage storageio_end;
+	StorageIOUsage storageio_parallel_start;
 
 	Assert(plannedstmt->commandType != CMD_UTILITY);
 
@@ -547,12 +548,12 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 		GetStorageIOUsage(&storageio_start);
 
 		/*
-		 * Initialize global variable counters for parallel query workers.
-		 * Even if the query is cancelled on the way, the EXPLAIN execution
-		 * always passes here, so it can be initialized here.
+		 * Remember the I/O already reported by parallel workers, and later
+		 * add only the difference.  Don't reset the global counter here, as
+		 * an EXPLAIN executed inside this query (e.g., in a function) would
+		 * then discard the I/O already reported to the outer EXPLAIN.
 		 */
-		pgStorageIOUsageParallel.inblock = 0;
-		pgStorageIOUsageParallel.outblock = 0;
+		storageio_parallel_start = pgStorageIOUsageParallel;
 	}
 	if (es->wal)
 		instrument_option |= INSTRUMENT_WAL;
@@ -635,7 +636,8 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 			GetStorageIOUsage(&storageio_end);
 			StorageIOUsageAccumDiff(&storageio, &storageio_end,
 									&storageio_start);
-			StorageIOUsageAdd(&storageio, &pgStorageIOUsageParallel);
+			StorageIOUsageAccumDiff(&storageio, &pgStorageIOUsageParallel,
+									&storageio_parallel_start);
 		}
 	}
 
