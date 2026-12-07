@@ -2767,7 +2767,6 @@ SSL
 SSLExtensionInfoContext
 SSL_CTX
 STARTUPINFO
-StorageIOUsage
 STRLEN
 SV
 SYNCHRONIZATION_BARRIER
@@ -3009,6 +3008,7 @@ StdRdOptToastValueType
 StdRdOptions
 Step
 StopList
+StorageIOUsage
 StrategyNumber
 StreamCtl
 StreamStopReason

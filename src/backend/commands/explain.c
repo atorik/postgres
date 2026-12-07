@@ -541,13 +541,13 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 
 	if (es->buffers)
 		instrument_option |= INSTRUMENT_BUFFERS;
-
-	if (es->io)
-		GetStorageIOUsage(&storageio_start);
 	if (es->wal)
 		instrument_option |= INSTRUMENT_WAL;
 	if (es->io)
+	{
 		instrument_option |= INSTRUMENT_IO;
+		GetStorageIOUsage(&storageio_start);
+	}
 
 	/*
 	 * We always collect timing for the entire statement, even when node-level
@@ -697,13 +697,14 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 		(*explain_per_plan_hook) (plannedstmt, into, es, queryString,
 								  params, queryEnv);
 
+	/* Restart I/O measurement for the ExecutorEnd phase. */
+	if (es->io)
+		GetStorageIOUsage(&storageio_start);
+
 	/*
 	 * Close down the query and free resources.  Include time for this in the
 	 * total execution time (although it should be pretty minimal).
 	 */
-	/* Restart I/O measurement for the ExecutorEnd phase. */
-	if (es->io)
-		GetStorageIOUsage(&storageio_start);
 	INSTR_TIME_SET_CURRENT(starttime);
 
 	ExecutorEnd(queryDesc);

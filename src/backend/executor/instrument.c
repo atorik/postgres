@@ -372,7 +372,8 @@ InstrAccumParallelStorageIO(const StorageIOUsage *usage)
 
 /* dst += add - sub */
 void
-StorageIOUsageAccumDiff(StorageIOUsage *dst, const StorageIOUsage *add, const StorageIOUsage *sub)
+StorageIOUsageAccumDiff(StorageIOUsage *dst,
+						const StorageIOUsage *add, const StorageIOUsage *sub)
 {
 	dst->inblock += add->inblock - sub->inblock;
 	dst->outblock += add->outblock - sub->outblock;
@@ -389,8 +390,9 @@ StorageIOUsageDiff(StorageIOUsage *dst, const StorageIOUsage *sub)
 /*
  * Captures the current storage I/O usage statistics
  *
- * The result includes the I/O reported by already-finished parallel query
- * workers.  The counters only ever increase, so callers should compute the
+ * The result includes the I/O of parallel query workers that has already been
+ * accumulated by InstrAccumParallelStorageIO(), but not that of workers still
+ * running.  The counters only ever increase, so callers should compute the
  * difference between two calls.
  */
 void

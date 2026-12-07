@@ -66,23 +66,23 @@ if (have_io_uring())
 }
 else
 {
-    note "io_uring is not supported on this platform. skipping io_uring tests";
+	note "io_uring is not supported on this platform. skipping io_uring tests";
 }
 
 sub have_io_uring
 {
-        # To detect if io_uring is supported, we look at the error message for
-        # assigning an invalid value to an enum GUC, which lists all the valid
-        # options. We need to use -C to deal with running as administrator on
-        # windows, the superuser check is omitted if -C is used.
-        my ($stdout, $stderr) =
-          run_command [qw(postgres -C invalid -c io_method=invalid)];
-        die "can't determine supported io_method values"
-          unless $stderr =~ m/Available values: ([^\.]+)\./;
-        my $methods = $1;
-        note "supported io_method values are: $methods";
+	# To detect if io_uring is supported, we look at the error message for
+	# assigning an invalid value to an enum GUC, which lists all the valid
+	# options. We need to use -C to deal with running as administrator on
+	# windows, the superuser check is omitted if -C is used.
+	my ($stdout, $stderr) =
+	  run_command [qw(postgres -C invalid -c io_method=invalid)];
+	die "can't determine supported io_method values"
+	  unless $stderr =~ m/Available values: ([^\.]+)\./;
+	my $methods = $1;
+	note "supported io_method values are: $methods";
 
-        return ($methods =~ m/io_uring/) ? 1 : 0;
+	return ($methods =~ m/io_uring/) ? 1 : 0;
 }
 
 done_testing();

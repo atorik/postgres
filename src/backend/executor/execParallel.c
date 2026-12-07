@@ -1295,7 +1295,7 @@ ExecParallelFinish(ParallelExecutorInfo *pei)
 	WaitForParallelWorkersToFinish(pei->pcxt);
 
 	/*
-	 * Next, accumulate buffer, WAL, and Storage I/O usage. (This must wait
+	 * Next, accumulate buffer, WAL, and storage I/O usage.  (This must wait
 	 * for the workers to finish, or we might get incomplete data.)
 	 */
 	for (i = 0; i < nworkers; i++)
