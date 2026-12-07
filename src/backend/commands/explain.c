@@ -531,7 +531,6 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 	StorageIOUsage storageio = {0};
 	StorageIOUsage storageio_start;
 	StorageIOUsage storageio_end;
-	StorageIOUsage storageio_parallel_start;
 
 	Assert(plannedstmt->commandType != CMD_UTILITY);
 
@@ -544,17 +543,7 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 		instrument_option |= INSTRUMENT_BUFFERS;
 
 	if (es->io)
-	{
 		GetStorageIOUsage(&storageio_start);
-
-		/*
-		 * Remember the I/O already reported by parallel workers, and later
-		 * add only the difference.  Don't reset the global counter here, as
-		 * an EXPLAIN executed inside this query (e.g., in a function) would
-		 * then discard the I/O already reported to the outer EXPLAIN.
-		 */
-		storageio_parallel_start = pgStorageIOUsageParallel;
-	}
 	if (es->wal)
 		instrument_option |= INSTRUMENT_WAL;
 	if (es->io)
@@ -636,8 +625,6 @@ ExplainOnePlan(PlannedStmt *plannedstmt, IntoClause *into, ExplainState *es,
 			GetStorageIOUsage(&storageio_end);
 			StorageIOUsageAccumDiff(&storageio, &storageio_end,
 									&storageio_start);
-			StorageIOUsageAccumDiff(&storageio, &pgStorageIOUsageParallel,
-									&storageio_parallel_start);
 		}
 	}
 

@@ -134,7 +134,6 @@ typedef struct TriggerInstrumentation
 } TriggerInstrumentation;
 
 extern PGDLLIMPORT BufferUsage pgBufferUsage;
-extern PGDLLIMPORT StorageIOUsage pgStorageIOUsageParallel;
 extern PGDLLIMPORT WalUsage pgWalUsage;
 
 extern Instrumentation *InstrAlloc(int instrument_options);

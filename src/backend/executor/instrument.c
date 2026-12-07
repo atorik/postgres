@@ -32,7 +32,7 @@ static BufferUsage save_pgBufferUsage;
  * process. This does not contain the I/O from the main backend process
  * itself because the kernel tracks that instead of us.
  */
-StorageIOUsage pgStorageIOUsageParallel;
+static StorageIOUsage pgStorageIOUsageParallel;
 
 WalUsage	pgWalUsage;
 static WalUsage save_pgWalUsage;
@@ -403,7 +403,13 @@ StorageIOUsageDiff(StorageIOUsage *dst, const StorageIOUsage *sub)
 	dst->outblock -= sub->outblock;
 }
 
-/* Captures the current storage I/O usage statistics */
+/*
+ * Captures the current storage I/O usage statistics
+ *
+ * The result includes the I/O reported by already-finished parallel query
+ * workers.  The counters only ever increase, so callers should compute the
+ * difference between two calls.
+ */
 void
 GetStorageIOUsage(StorageIOUsage *usage)
 {
@@ -426,8 +432,8 @@ GetStorageIOUsage(StorageIOUsage *usage)
 				(errcode(ERRCODE_SYSTEM_ERROR),
 				 errmsg("getrusage() failed: %m")));
 	}
-	usage->inblock = rusage.ru_inblock;
-	usage->outblock = rusage.ru_oublock;
+	usage->inblock = rusage.ru_inblock + pgStorageIOUsageParallel.inblock;
+	usage->outblock = rusage.ru_oublock + pgStorageIOUsageParallel.outblock;
 }
 
 /* helper functions for WAL usage accumulation */
