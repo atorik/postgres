@@ -4677,8 +4677,8 @@ show_storageio_usage(ExplainState *es, const StorageIOUsage *usage)
 
 		ExplainIndentText(es);
 		appendStringInfoString(es->str, "Storage I/O:");
-		appendStringInfo(es->str, " read=%ld", (long) usage->inblock);
-		appendStringInfo(es->str, " write=%ld", (long) usage->outblock);
+		appendStringInfo(es->str, " read=%" PRId64, usage->inblock);
+		appendStringInfo(es->str, " write=%" PRId64, usage->outblock);
 
 		appendStringInfoChar(es->str, '\n');
 	}

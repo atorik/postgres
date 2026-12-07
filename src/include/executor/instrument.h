@@ -43,9 +43,9 @@ typedef struct BufferUsage
 
 typedef struct StorageIOUsage
 {
-	long		inblock;		/* # of times the file system had to perform
+	int64		inblock;		/* # of times the file system had to perform
 								 * input */
-	long		outblock;		/* # of times the file system had to perform
+	int64		outblock;		/* # of times the file system had to perform
 								 * output */
 } StorageIOUsage;
 
