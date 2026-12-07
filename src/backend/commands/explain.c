@@ -4673,15 +4673,19 @@ show_storageio_usage(ExplainState *es, const StorageIOUsage *usage)
 	if (es->format == EXPLAIN_FORMAT_TEXT)
 	{
 		/* Show only positive counter values. */
-		if (usage->inblock <= 0 && usage->outblock <= 0)
-			return;
+		if (usage->inblock > 0 || usage->outblock > 0)
+		{
+			ExplainIndentText(es);
+			appendStringInfoString(es->str, "Storage I/O:");
 
-		ExplainIndentText(es);
-		appendStringInfoString(es->str, "Storage I/O:");
-		appendStringInfo(es->str, " read=%" PRId64, usage->inblock);
-		appendStringInfo(es->str, " write=%" PRId64, usage->outblock);
-
-		appendStringInfoChar(es->str, '\n');
+			if (usage->inblock > 0)
+				appendStringInfo(es->str, " read=%" PRId64,
+								 usage->inblock);
+			if (usage->outblock > 0)
+				appendStringInfo(es->str, " write=%" PRId64,
+								 usage->outblock);
+			appendStringInfoChar(es->str, '\n');
+		}
 	}
 	else
 	{
