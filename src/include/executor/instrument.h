@@ -41,6 +41,11 @@ typedef struct BufferUsage
 	instr_time	temp_blk_write_time;	/* time spent writing temp blocks */
 } BufferUsage;
 
+/*
+ * StorageIOUsage holds the ru_inblock and ru_oublock counters of getrusage().
+ * The fields are described as they are traditionally defined, but what is
+ * actually counted, and in which unit, is platform-dependent.
+ */
 typedef struct StorageIOUsage
 {
 	int64		inblock;		/* # of times the file system had to perform
