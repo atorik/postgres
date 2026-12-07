@@ -14,13 +14,13 @@
 #define EXECPARALLEL_H
 
 #include "access/parallel.h"
-#include "executor/instrument.h"
 #include "nodes/execnodes.h"
 #include "nodes/parsenodes.h"
 #include "nodes/plannodes.h"
 #include "utils/dsa.h"
 
 typedef struct SharedExecutorInstrumentation SharedExecutorInstrumentation;
+typedef struct StorageIOUsage StorageIOUsage;
 
 typedef struct ParallelExecutorInfo
 {
