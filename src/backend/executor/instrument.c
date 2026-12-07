@@ -38,7 +38,6 @@ WalUsage	pgWalUsage;
 static WalUsage save_pgWalUsage;
 
 static void BufferUsageAdd(BufferUsage *dst, const BufferUsage *add);
-void		StorageIOUsageAdd(StorageIOUsage *dst, const StorageIOUsage *add);
 static void WalUsageAdd(WalUsage *dst, WalUsage *add);
 
 
@@ -287,43 +286,27 @@ InstrStopTrigger(TriggerInstrumentation *tginstr, int64 firings)
 
 /* note current values during parallel executor startup */
 void
-InstrStartParallelQuery(StorageIOUsage *storageiousage)
+InstrStartParallelQuery(void)
 {
 	save_pgBufferUsage = pgBufferUsage;
 	save_pgWalUsage = pgWalUsage;
-
-	if (storageiousage != NULL)
-		GetStorageIOUsage(storageiousage);
 }
 
 /* report usage after parallel executor shutdown */
 void
-InstrEndParallelQuery(BufferUsage *bufusage, StorageIOUsage *storageiousage, WalUsage *walusage, StorageIOUsage *storageiousage_start)
+InstrEndParallelQuery(BufferUsage *bufusage, WalUsage *walusage)
 {
 	memset(bufusage, 0, sizeof(BufferUsage));
 	BufferUsageAccumDiff(bufusage, &pgBufferUsage, &save_pgBufferUsage);
-
-	if (storageiousage != NULL && storageiousage_start != NULL)
-	{
-		struct StorageIOUsage storageiousage_end;
-
-		GetStorageIOUsage(&storageiousage_end);
-
-		memset(storageiousage, 0, sizeof(StorageIOUsage));
-		StorageIOUsageAccumDiff(storageiousage, &storageiousage_end, storageiousage_start);
-	}
 	memset(walusage, 0, sizeof(WalUsage));
 	WalUsageAccumDiff(walusage, &pgWalUsage, &save_pgWalUsage);
 }
 
 /* accumulate work done by workers in leader's stats */
 void
-InstrAccumParallelQuery(BufferUsage *bufusage, StorageIOUsage *storageiousage, WalUsage *walusage)
+InstrAccumParallelQuery(BufferUsage *bufusage, WalUsage *walusage)
 {
 	BufferUsageAdd(&pgBufferUsage, bufusage);
-
-	if (storageiousage != NULL)
-		StorageIOUsageAdd(&pgStorageIOUsageParallel, storageiousage);
 	WalUsageAdd(&pgWalUsage, walusage);
 }
 
@@ -379,12 +362,12 @@ BufferUsageAccumDiff(BufferUsage *dst,
 						  add->temp_blk_write_time, sub->temp_blk_write_time);
 }
 
-/* helper functions for StorageIOUsage usage accumulation */
+/* accumulate storage I/O done by a parallel query worker in leader's stats */
 void
-StorageIOUsageAdd(StorageIOUsage *dst, const StorageIOUsage *add)
+InstrAccumParallelStorageIO(const StorageIOUsage *usage)
 {
-	dst->inblock += add->inblock;
-	dst->outblock += add->outblock;
+	pgStorageIOUsageParallel.inblock += usage->inblock;
+	pgStorageIOUsageParallel.outblock += usage->outblock;
 }
 
 /* dst += add - sub */

@@ -1299,9 +1299,10 @@ ExecParallelFinish(ParallelExecutorInfo *pei)
 	 * for the workers to finish, or we might get incomplete data.)
 	 */
 	for (i = 0; i < nworkers; i++)
-		InstrAccumParallelQuery(&pei->buffer_usage[i],
-								&pei->storageio_usage[i],
-								&pei->wal_usage[i]);
+	{
+		InstrAccumParallelQuery(&pei->buffer_usage[i], &pei->wal_usage[i]);
+		InstrAccumParallelStorageIO(&pei->storageio_usage[i]);
+	}
 
 	pei->finished = true;
 }
@@ -1567,7 +1568,8 @@ ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 	FixedParallelExecutorState *fpes;
 	BufferUsage *buffer_usage;
 	StorageIOUsage *storageio_usage;
-	StorageIOUsage storageio_usage_start;
+	StorageIOUsage storageio_start;
+	StorageIOUsage storageio_end;
 	WalUsage   *wal_usage;
 	DestReceiver *receiver;
 	QueryDesc  *queryDesc;
@@ -1600,6 +1602,13 @@ ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 	area_space = shm_toc_lookup(toc, PARALLEL_KEY_DSA, false);
 	area = dsa_attach_in_place(area_space, seg);
 
+	/*
+	 * Start tracking storage I/O usage.  Unlike buffer/WAL usage below, this
+	 * includes executor startup and shutdown, to match what EXPLAIN does in
+	 * the leader.
+	 */
+	GetStorageIOUsage(&storageio_start);
+
 	/* Start up the executor */
 	queryDesc->plannedstmt->jitFlags = fpes->jit_flags;
 	ExecutorStart(queryDesc, fpes->eflags);
@@ -1621,14 +1630,13 @@ ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 	ExecSetTupleBound(fpes->tuples_needed, queryDesc->planstate);
 
 	/*
-	 * Prepare to track buffer, WAL, and storage I/O usage during query
-	 * execution.
+	 * Prepare to track buffer/WAL usage during query execution.
 	 *
 	 * We do this after starting up the executor to match what happens in the
 	 * leader, which also doesn't count buffer accesses and WAL activity that
 	 * occur during executor startup.
 	 */
-	InstrStartParallelQuery(&storageio_usage_start);
+	InstrStartParallelQuery();
 
 	/*
 	 * Run the plan.  If we specified a tuple bound, be careful not to demand
@@ -1641,14 +1649,11 @@ ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 	/* Shut down the executor */
 	ExecutorFinish(queryDesc);
 
-	/* Report buffer, WAL, and storage I/O usage during parallel execution. */
+	/* Report buffer/WAL usage during parallel execution. */
 	buffer_usage = shm_toc_lookup(toc, PARALLEL_KEY_BUFFER_USAGE, false);
-	storageio_usage = shm_toc_lookup(toc, PARALLEL_KEY_STORAGEIO_USAGE, false);
 	wal_usage = shm_toc_lookup(toc, PARALLEL_KEY_WAL_USAGE, false);
 	InstrEndParallelQuery(&buffer_usage[ParallelWorkerNumber],
-						  &storageio_usage[ParallelWorkerNumber],
-						  &wal_usage[ParallelWorkerNumber],
-						  &storageio_usage_start);
+						  &wal_usage[ParallelWorkerNumber]);
 
 	/* Report instrumentation data if any instrumentation options are set. */
 	if (instrumentation != NULL)
@@ -1665,6 +1670,12 @@ ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 
 	/* Must do this after capturing instrumentation. */
 	ExecutorEnd(queryDesc);
+
+	/* Report storage I/O usage, including executor startup and shutdown. */
+	GetStorageIOUsage(&storageio_end);
+	StorageIOUsageDiff(&storageio_end, &storageio_start);
+	storageio_usage = shm_toc_lookup(toc, PARALLEL_KEY_STORAGEIO_USAGE, false);
+	storageio_usage[ParallelWorkerNumber] = storageio_end;
 
 	/* Cleanup. */
 	dsa_detach(area);
