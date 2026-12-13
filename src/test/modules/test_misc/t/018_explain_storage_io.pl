@@ -2,7 +2,6 @@
 
 use strict;
 use warnings FATAL => 'all';
-use locale;
 
 use PostgreSQL::Test::Cluster;
 use PostgreSQL::Test::Utils;

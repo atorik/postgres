@@ -1604,9 +1604,13 @@ ParallelQueryMain(dsm_segment *seg, shm_toc *toc)
 	area = dsa_attach_in_place(area_space, seg);
 
 	/*
-	 * Start tracking storage I/O usage.  Unlike buffer/WAL usage below, this
-	 * includes executor startup and shutdown, to match what EXPLAIN does in
-	 * the leader.
+	 * Start tracking storage I/O usage.  This includes executor startup and
+	 * shutdown, to match what EXPLAIN does in the leader.
+	 *
+	 * As with buffer/WAL usage, we do this even if this query isn't
+	 * instrumented with INSTRUMENT_IO, because it may have been started by a
+	 * function called from a query being run by EXPLAIN (ANALYZE, IO), and
+	 * such a nested query doesn't inherit the instrument options.
 	 */
 	GetStorageIOUsage(&storageio_start);
 
